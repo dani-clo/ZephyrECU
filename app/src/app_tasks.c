@@ -35,7 +35,7 @@ static int16_t demand_to_event_value(int64_t demand_raw)
 	return (int16_t)(num >= 0 ? (num + 2) / 5 : -((-num + 2) / 5));
 }
 
-/* Runs on can_comm's dispatcher only when Demand changes. EventValue is
+/* Runs on the can_if dispatcher thread only when Demand changes. EventValue is
  * TRIGGERED_ON_CHANGE, so its setter alone schedules StatusEvent (0x221).
  * EventCount (PENDING, wraps at 255) counts EventValue changes; it is written
  * first so the triggered frame carries it. Changes coalesced by the 15 ms

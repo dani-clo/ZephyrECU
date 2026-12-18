@@ -235,31 +235,76 @@ def model(dbc, policy=None, node=None):
 
 def generate(dbc, policy=None, node=None):
     pdus, signals = model(dbc, policy, node)
-    enums = "typedef enum {\n" + "".join(f"\t{p['enum']},\n" for p in pdus) + "\tCAN_PDU_COUNT\n} can_pdu_id_t;\n"
-    enums += "typedef enum {\n" + "".join(f"\t{s['enum']},\n" for s in signals) + "\tCAN_SIGNAL_COUNT\n} can_signal_id_t;\n"
-    cfg_h = BANNER + """#ifndef ZEPHYRECU_CAN_CFG_H_
+    def pdu_doc(p):
+        m = p["message"]
+        mode = f"TX {p['mode']}" if p["tx"] else "RX"
+        return f"{m.name}, CAN ID 0x{m.frame_id:x}{' (extended)' if m.is_extended_frame else ''}, {mode}."
+
+    message_of = {p["enum"]: p["message"].name for p in pdus}
+
+    def qualified(s):
+        return f"{message_of[s['pdu']]}.{s['signal'].name}"
+
+    def signal_doc(s):
+        return f"{qualified(s)}, {s['signal'].length} bit."
+
+    enums = ("/** @brief PDU (DBC message) identifiers, sorted by CAN ID. */\ntypedef enum {\n"
+             + "".join(f"\t{p['enum']}, /**< {pdu_doc(p)} */\n" for p in pdus)
+             + "\tCAN_PDU_COUNT /**< Number of PDUs. */\n} can_pdu_id_t;\n")
+    enums += ("/** @brief Signal identifiers, grouped by PDU in generated order. */\ntypedef enum {\n"
+              + "".join(f"\t{s['enum']}, /**< {signal_doc(s)} */\n" for s in signals)
+              + "\tCAN_SIGNAL_COUNT /**< Number of signals. */\n} can_signal_id_t;\n")
+    cfg_h = BANNER + """/**
+ * @file can_cfg.h
+ * @brief Generated PDU and signal configuration tables for can_comm.
+ * @ingroup can_comm
+ */
+#ifndef ZEPHYRECU_CAN_CFG_H_
 #define ZEPHYRECU_CAN_CFG_H_
 #include <stdbool.h>
 #include <stdint.h>
-""" + enums + f"#define CAN_COMM_MAX_PDU_SIGNALS {max(p['count'] for p in pdus)}\n" + """
-enum can_comm_mode { CAN_COMM_RX, CAN_COMM_PERIODIC, CAN_COMM_EVENT, CAN_COMM_MIXED };
+/** @addtogroup can_comm
+ * @{
+ */
+""" + enums + "/** @brief Largest signal count of any PDU; size of can_comm_pdu_sample_t::raw. */\n" \
+        + f"#define CAN_COMM_MAX_PDU_SIGNALS {max(p['count'] for p in pdus)}\n" + """
+/** @brief PDU transmission mode. */
+enum can_comm_mode {
+    CAN_COMM_RX,       /**< Received by this node. */
+    CAN_COMM_PERIODIC, /**< Transmitted every period_ms. */
+    CAN_COMM_EVENT,    /**< Transmitted on trigger or on-change signal write. */
+    CAN_COMM_MIXED,    /**< Periodic plus event transmissions. */
+};
+/** @brief Static configuration of one PDU. */
 struct can_pdu_cfg {
-    uint32_t id;
-    uint32_t period_ms, min_delay_ms, timeout_ms;
-    uint16_t first_signal, signal_count;
-    uint8_t dlc;
-    bool extended;
-    enum can_comm_mode mode;
+    uint32_t id;           /**< CAN identifier. */
+    uint32_t period_ms;    /**< Period for PERIODIC/MIXED, otherwise 0. */
+    uint32_t min_delay_ms; /**< Minimum spacing between transmissions of this PDU. */
+    uint32_t timeout_ms;   /**< RX validity timeout, 0 for TX PDUs. */
+    uint16_t first_signal; /**< Index of the first signal in can_signal_config. */
+    uint16_t signal_count; /**< Number of consecutive signals of this PDU. */
+    uint8_t dlc;           /**< Data length code, 1..8. */
+    bool extended;         /**< true for a 29-bit identifier. */
+    enum can_comm_mode mode; /**< Transmission mode. */
 };
+/** @brief Static configuration of one signal. */
 struct can_signal_cfg {
-    can_pdu_id_t pdu;
-    uint8_t length, bits[32];
-    bool is_signed, on_change;
-    int64_t raw_min, raw_max, initial;
-    double scale, offset;
+    can_pdu_id_t pdu;  /**< Owning PDU. */
+    uint8_t length;    /**< Width in bits, 1..32. */
+    uint8_t bits[32];  /**< Payload bit position of each signal bit, LSB first. */
+    bool is_signed;    /**< Two's complement raw value. */
+    bool on_change;    /**< TX: a changed write requests an event transmission. */
+    int64_t raw_min;   /**< Lowest accepted raw value (DBC minimum and bit width). */
+    int64_t raw_max;   /**< Highest accepted raw value (DBC maximum and bit width). */
+    int64_t initial;   /**< Raw value loaded at can_comm_init(). */
+    double scale;      /**< physical = raw * scale + offset. */
+    double offset;     /**< physical = raw * scale + offset. */
 };
+/** @brief PDU table, indexed by can_pdu_id_t. */
 extern const struct can_pdu_cfg can_pdu_config[CAN_PDU_COUNT];
+/** @brief Signal table, indexed by can_signal_id_t. */
 extern const struct can_signal_cfg can_signal_config[CAN_SIGNAL_COUNT];
+/** @} */
 #endif
 """
     cfg_c = BANNER + '#include "can_cfg.h"\nconst struct can_pdu_cfg can_pdu_config[CAN_PDU_COUNT] = {\n'
@@ -278,11 +323,30 @@ extern const struct can_signal_cfg can_signal_config[CAN_SIGNAL_COUNT];
                   f".raw_min = INT64_C({s['low']}), .raw_max = INT64_C({s['high']}), "
                   f".initial = INT64_C({s['initial']}), .scale = {float(sig.scale)!r}, .offset = {float(sig.offset)!r}}},\n")
     cfg_c += '};\n'
-    sig_h = BANNER + """#ifndef ZEPHYRECU_CAN_SIGNALS_H_
+    sig_h = BANNER + """/**
+ * @file can_signals.h
+ * @brief Generated codec and typed accessors for every DBC signal.
+ * @ingroup can_comm
+ */
+#ifndef ZEPHYRECU_CAN_SIGNALS_H_
 #define ZEPHYRECU_CAN_SIGNALS_H_
 #include "can_cfg.h"
-/* Eight-byte buffers. Invalid IDs/pointers decode as zero; encode does nothing. */
+/** @addtogroup can_comm
+ * @{
+ */
+/**
+ * @brief Decode one signal from an eight-byte payload.
+ * @param id   Signal identifier.
+ * @param data Eight-byte payload buffer.
+ * @return Raw value, sign-extended for signed signals; 0 for an invalid @p id or NULL @p data.
+ */
 int64_t can_signal_decode(can_signal_id_t id, const uint8_t data[8]);
+/**
+ * @brief Encode one raw value into an eight-byte payload, leaving other bits untouched.
+ * @param id   Signal identifier.
+ * @param raw  Raw value; only the low signal-width bits are used.
+ * @param data Eight-byte payload buffer; nothing is written for an invalid @p id or NULL @p data.
+ */
 void can_signal_encode(can_signal_id_t id, int64_t raw, uint8_t data[8]);
 """
     sig_c = BANNER + """#include "can_signals.h"
@@ -324,7 +388,10 @@ void can_signal_encode(can_signal_id_t id, int64_t value, uint8_t data[8])
 """
     for s in signals:
         stem, ctype = "can_signal_" + s["name"], s["ctype"]
-        sig_h += f"int {stem}_get_raw({ctype} *raw, bool *valid);\n"
+        sig_h += (f"/**\n * @brief Read {qualified(s)} through can_comm_get_signal().\n"
+                  f" * @param[out] raw   Raw value.\n * @param[out] valid Validity as in can_comm_sample_t::valid.\n"
+                  f" * @return 0 or a negative error from can_comm_get_signal(); -EINVAL for NULL pointers.\n */\n"
+                  f"int {stem}_get_raw({ctype} *raw, bool *valid);\n")
         sig_c += f"""
 int {stem}_get_raw({ctype} *raw, bool *valid)
 {{
@@ -336,14 +403,16 @@ int {stem}_get_raw({ctype} *raw, bool *valid)
 }}
 """
         if s["tx"]:
-            sig_h += f"int {stem}_set_raw({ctype} raw);\n"
+            sig_h += (f"/**\n * @brief Write {qualified(s)} through can_comm_set_signal_raw().\n"
+                      f" * @param raw Raw value.\n * @return 0 or a negative error from can_comm_set_signal_raw().\n */\n"
+                      f"int {stem}_set_raw({ctype} raw);\n")
             sig_c += f"""
 int {stem}_set_raw({ctype} raw)
 {{
     return can_comm_set_signal_raw({s['enum']}, raw);
 }}
 """
-    sig_h += '#endif\n'
+    sig_h += '/** @} */\n#endif\n'
     return dict(zip(("can_cfg.h", "can_cfg.c", "can_signals.h", "can_signals.c"),
                     (cfg_h, cfg_c, sig_h, sig_c)))
 

@@ -9,9 +9,12 @@ Zephyr RTOS. It brings together CAN communication, DBC-generated signals
 and UDS diagnostics through a modular architecture, without the complexity
 of a full AUTOSAR stack.
 
-See the [CAN interface](docs/can-if.md), [communication](docs/can-comm.md),
-[diagnostic](docs/diag-uds.md), [application task](docs/task-manager.md) and
-[persistent data](docs/nvm.md) contracts for API details and limitations.
+Start with the [architecture overview](docs/architecture.md), then see the
+[CAN interface](docs/can-if.md), [communication](docs/can-comm.md),
+[DBC code generation](docs/dbc-codegen.md), [diagnostic](docs/diag-uds.md),
+[application task](docs/task-manager.md) and [persistent data](docs/nvm.md)
+pages for behaviour and limitations. The full API reference is generated with
+Doxygen; see the Documentation section below.
 
 ## Features
 
@@ -76,7 +79,9 @@ west build -p always -b arduino_uno_q
 west build -p always -b s32k148_evb
 ```
 
-The board overlay is selected automatically. Firmware outputs are in
+Board overlays and configuration fragments in [`boards/`](boards/) (currently
+`arduino_uno_q` and `native_sim`) are selected automatically; `s32k148_evb`
+builds with its upstream board definition alone. Firmware outputs are in
 `build/zephyr/`. Flash a board using west with:
 
 ```sh
@@ -100,6 +105,24 @@ unit tests, integration tests, manual CAN checks and GitHub Actions.
 
 DBC generator tests and compiled C round-trips against cantools can be run with
 `python -m unittest discover -s tests/codegen -v`; see the
-[fixture suite](tests/codegen/fixtures/README.md) for dependencies and coverage.
+[fixture suite](tests/codegen/fixtures/) README for dependencies and coverage.
 Custom DBCs can generate without YAML using `--dbc network.dbc --node ECU`;
-see [DBC attributes and optional overrides](docs/can-comm.md#dbc-only-configuration-and-yaml-overrides).
+see [DBC code generation](docs/dbc-codegen.md) for DBC attributes and optional
+YAML overrides.
+
+## Documentation
+
+The API reference is generated with Doxygen from the public headers and the
+pages in [`docs/`](docs/):
+
+- **Online:** <https://dani-clo.github.io/ZephyrECU/api/>, published by CI from
+  `main`.
+- **Local:** every `west build` of the application writes `docs/api/html/index.html`
+  (gitignored) when Doxygen >= 1.9.8 is installed (`sudo apt install doxygen
+  graphviz`). Without Doxygen the build only prints a warning. Use
+  `west build -t zephyrecu_docs` to regenerate only the documentation, or
+  `-DZEPHYRECU_DOCS=OFF` to skip it.
+
+Architecture and flow diagrams are written in Mermaid inside the Markdown pages,
+so they render both on GitHub and in the Doxygen HTML. See
+[Testing](docs/testing.md) for the CI check.

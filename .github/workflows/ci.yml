@@ -40,6 +40,30 @@ jobs:
           path: codegen-tests.log
           if-no-files-found: warn
 
+  docs:
+    name: Doxygen API documentation
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Doxygen and Graphviz
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends doxygen graphviz
+          doxygen --version
+
+      - name: Generate API documentation (warnings are errors)
+        run: printf '@INCLUDE = docs/Doxyfile\nWARN_AS_ERROR = FAIL_ON_WARNINGS\n' | doxygen -
+
+      - name: Upload API documentation
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-docs
+          path: docs/api/html/
+          if-no-files-found: error
+
   windows-build:
     name: Windows firmware build (${{ matrix.board }})
     runs-on: windows-2022
@@ -359,9 +383,9 @@ jobs:
             build/logs/
           if-no-files-found: warn
 
-  publish-coverage:
-    name: Publish coverage report
-    needs: [codegen, native-sim, windows-build]
+  publish-pages:
+    name: Publish coverage report and API documentation
+    needs: [codegen, docs, native-sim, windows-build]
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-24.04
     permissions:
@@ -381,14 +405,20 @@ jobs:
           name: native-sim-component-coverage
           path: coverage-site
 
+      - name: Download API documentation
+        uses: actions/download-artifact@v4
+        with:
+          name: api-docs
+          path: coverage-site/api
+
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
-      - name: Upload coverage site
+      - name: Upload Pages site
         uses: actions/upload-pages-artifact@v4
         with:
           path: coverage-site
 
-      - name: Deploy coverage site
+      - name: Deploy Pages site
         id: deployment
         uses: actions/deploy-pages@v4

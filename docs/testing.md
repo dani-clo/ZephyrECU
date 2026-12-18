@@ -14,7 +14,8 @@ For a Docker-based setup on Linux x86_64, run from this repository:
 ```
 
 The launcher builds the `zephyrecu-ci` image, checks DBC generation, runs all native
-Twister suites, raw CAN/can_comm/UDS integration tests and an application smoke test. It creates `vcan0`
+Twister suites, raw CAN/can_comm/UDS integration tests, an application smoke test
+and the NVM application persistence test. It creates `vcan0`
 inside the container and writes results to the workspace's `build/docker/`.
 Use `./tools/run_docker.sh --unit-only` to run without virtual CAN support.
 Only Docker is needed in userspace; integration tests also require the Docker
@@ -47,7 +48,7 @@ workspace/
   build/
 ```
 
-Clone the repository as described in the [README](../README.md#clone-and-setup).
+Clone the repository as described in the [README](../README.md) (section "Clone and setup").
 Then run these commands from the workspace root:
 
 ```sh
@@ -239,6 +240,23 @@ routes and demonstration handlers without raw echo routes. The application PDU
 scheduler is exercised by its separate integration harness. Zephyr's
 `CONFIG_ISOTP` remains disabled.
 
+## NVM application persistence test
+
+With `vcan0` up and the application built as above, run:
+
+```sh
+python ZephyrECU/tools/test_nvm_socketcan.py \
+  build/native_sim/zephyr/zephyr.exe --interface vcan0
+```
+
+The script starts the real application twice with one temporary file-backed
+flash image. It sends RoutineControl `0xF002` over raw SocketCAN (single frames,
+no kernel ISO-TP needed), checks input validation and the durability status, then
+verifies that the second fresh process restores the saved LED setting. See
+[persistent data](nvm.md) for the contract.
+
+## Manual diagnostics
+
 To try diagnostics manually, omit `-stop_at=1` and run `candump vcan0` in another
 terminal. Send `cansend vcan0 7E0#023E00` for TesterPresent; expect
 `7E8#027E00`. Send `cansend vcan0 7E0#043101F001` to toggle the diagnostic LED;
@@ -273,10 +291,11 @@ available build logs, including on failure. It checks compilation on Windows;
 flashing and hardware behavior require a connected board.
 Matrix fail-fast is disabled so a failure on one board does not cancel the other.
 
-`native_sim`, SocketCAN/vcan and kernel ISO-TP tests run in the Linux job.
-The codec oracle test also remains there: it currently invokes host GCC to build
-a shared library using Unix flags. The Windows job only runs the portable DBC
-generation check.
+`native_sim`, SocketCAN/vcan and kernel ISO-TP tests run in the Linux
+`native-sim` job. The DBC fixture suite and codec oracle run in the separate
+Linux `codegen` job, in parallel: the oracle invokes host GCC to build a shared
+library using Unix flags. The Windows job only runs the portable DBC generation
+check.
 
 The repository's `.gitattributes` preserves LF line endings in generated CAN
 files on Windows too, since the DBC freshness check compares exact bytes.
@@ -312,15 +331,18 @@ They measure the code exercised by the Twister suites; the separate SocketCAN
 integration tests and Python codec tests are not included. Raw Twister coverage
 data remains available in `native-sim-test-results` under `twister-contracts/`.
 
-After all Linux and Windows jobs succeed on `main`, the `publish-coverage` job
-publishes the report to <https://dani-clo.github.io/ZephyrECU/> using GitHub Pages.
+After all Linux, Windows and documentation jobs succeed on `main`, the
+`publish-pages` job publishes the report to <https://dani-clo.github.io/ZephyrECU/>
+and the Doxygen API reference to <https://dani-clo.github.io/ZephyrECU/api/>
+using GitHub Pages.
 The README badge shows line coverage from the same filtered report and links to
 its HTML index. `coverage.txt` and `summary.json` are published alongside it.
 Pull requests only generate artifacts; they do not update the public report.
 
 The workflow in `.github/workflows/ci.yml` checks DBC generation and codec tests,
-runs unit tests, raw CAN/can_comm and UDS integration tests, and the application
-smoke test on `ubuntu-24.04` for pushes
+generates the API documentation, runs unit tests, raw CAN/can_comm and UDS
+integration tests, the application smoke test and the NVM application
+persistence test on `ubuntu-24.04` for pushes
 to `main` and pull requests. It also supports manual dispatch once registered on
 the default branch. Workflow changes and the test scripts must be committed and
 pushed before GitHub can execute them.
@@ -346,3 +368,41 @@ from Zephyr main does not necessarily make the simulator process fail.
 The `native-sim-test-results` artifact includes Twister reports and build/runtime
 logs from `build/logs/`, including failures. A successful local run does not verify
 module availability or package installation on the GitHub runner image.
+
+### API documentation
+
+The `docs` job installs Doxygen and Graphviz from Ubuntu 24.04 (Doxygen 1.9.8)
+and runs `docs/Doxyfile` with `WARN_AS_ERROR = FAIL_ON_WARNINGS`, so an
+undocumented public symbol, a missing `@param` or a broken reference fails the
+pipeline. The HTML is uploaded as the `api-docs` artifact and, on `main`,
+published under `/api/` next to the coverage report.
+
+## API documentation (local)
+
+Every `west build` of the application also regenerates the Doxygen API reference
+in `docs/api/html/` (gitignored) when Doxygen >= 1.9.8 is installed. Doxygen
+reruns only when a public header, a page under `docs/`, `README.md` or the
+Doxygen configuration changes. Graphviz is optional: include graphs are skipped
+without it. Without Doxygen, CMake prints a warning and the firmware build
+continues.
+
+```sh
+sudo apt install doxygen graphviz          # once
+west build -b native_sim ZephyrECU         # firmware and docs/api/html
+west build -t zephyrecu_docs               # documentation only, existing build dir
+west build -b native_sim ZephyrECU -- -DZEPHYRECU_DOCS=OFF   # skip the docs
+```
+
+To check the documentation like CI does, without a Zephyr build, run from the
+repository:
+
+```sh
+printf '@INCLUDE = docs/Doxyfile\nWARN_AS_ERROR = FAIL_ON_WARNINGS\n' | doxygen -
+xdg-open docs/api/html/index.html
+```
+
+The Docker image includes Doxygen and Graphviz, so `./tools/run_docker.sh` also
+refreshes `docs/api/` through the workspace mount when it builds the application.
+Mermaid diagrams in the Markdown pages render natively on GitHub and, in the
+Doxygen HTML, through a pinned Mermaid script loaded from jsdelivr
+(`docs/doxygen/footer.html`); viewing them offline needs network access.

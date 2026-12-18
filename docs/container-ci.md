@@ -36,7 +36,9 @@ An existing workspace is checked against `west-frozen.yml`; updates are explicit
 
 The default run checks DBC generation and its host codec tests, executes every
 native_sim Twister suite found below `tests/`, the raw CAN and can_comm integration
-testers, the UDS integration tester, and the application smoke test. A failure
+testers, the UDS integration tester, the application smoke test and the NVM
+application persistence test. Building the application also regenerates the
+Doxygen API reference in `docs/api/` (the image includes Doxygen and Graphviz). A failure
 stops the run and returns a nonzero exit status. The smoke
 test checks the application readiness log as well as process termination.
 
@@ -93,7 +95,7 @@ same orchestrator can run without Docker:
 ```
 
 This uses `build/ci/` by default; set `CI_BUILD_DIR` to change it. Native execution
-expects an already configured host `vcan0` for integration tests. See [Testing](testing.md#virtual-test-environment)
+expects an already configured host `vcan0` for integration tests. See [Testing](testing.md)
 for native package and interface setup.
 
 ## Dependency pinning

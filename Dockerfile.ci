@@ -13,11 +13,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     can-utils \
     cmake \
     device-tree-compiler \
+    doxygen \
     file \
     g++-multilib \
     gcc-multilib \
     git \
     gperf \
+    graphviz \
     iproute2 \
     libgl1 \
     libglib2.0-0t64 \

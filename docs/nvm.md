@@ -1,265 +1,355 @@
-# Persistent data manager
+# Persistent data (ecu_nvm)
 
-`ecu_nvm.h` provides explicit initialization and synchronous read/write/delete of
-versioned records. Enable `CONFIG_ECU_NVM`, add `components/nvm` to
-`EXTRA_ZEPHYR_MODULES`, and define the `ecu-nvm` Devicetree alias to one exclusive
-fixed flash partition with a working Zephyr flash driver. The implementation uses
-Zephyr NVS, Flash Map and a Zephyr mutex; no dynamic allocation, background NVM
-queue, cache, raw logging, custom wear leveling or multi-record transactions.
+## Overview
 
-The public contract contains no NVS types. `src/nvm_private.h` is the build-time
-backend boundary: a future ZMS adaptation must implement the same synchronous
-operations and preserve the manager's envelope/API. ZMS is not implemented.
+`ecu_nvm` stores small **versioned records** in one exclusive flash partition. It
+provides an explicit init and synchronous read, write and delete. It is built on
+Zephyr NVS, Flash Map and one mutex.
 
-## API, initialization and ownership
+It does **not** provide:
+
+- dynamic allocation;
+- a background queue or cache;
+- raw logging;
+- custom wear leveling;
+- multi-record transactions.
+
+Software components (SWCs) that need persistence own a thread that calls the
+blocking write. The demo LED configuration shows this pattern. See
+[Architecture](architecture.md) for where it fits. Every return code is listed
+in the API reference (`ecu_nvm.h`, Doxygen group *Persistent data*).
+
+To use it:
+
+- enable `CONFIG_ECU_NVM` (on by default for native_sim and Arduino UNO Q);
+- add `components/nvm` to `EXTRA_ZEPHYR_MODULES`;
+- point the `ecu-nvm` Devicetree alias at an exclusive fixed partition that has a
+  working Zephyr flash driver.
+
+The public API contains no NVS types. `src/nvm_private.h` is the backend
+boundary: a ZMS backend could implement the same synchronous operations while
+keeping the envelope and the API unchanged. ZMS is not implemented.
+
+## Lifecycle and usage rules
 
 ```c
 int ecu_nvm_init(void);
-int ecu_nvm_read(uint16_t id, uint16_t expected_version,
-                 void *data, size_t expected_size);
+int ecu_nvm_read(uint16_t id, uint16_t expected_version, void *data, size_t expected_size);
 int ecu_nvm_write(uint16_t id, uint16_t version, const void *data, size_t size);
 int ecu_nvm_delete(uint16_t id);
 ```
 
-All calls are thread-context only. `ecu_nvm_init()` is explicit, idempotent after
-success, and retryable after failure. It mounts existing storage without clearing
-or formatting it on error. Standard NVS startup recovery can still perform flash
-operations. Initialization therefore also needs a suitable execution window.
+- **Thread context only.** An ISR gets `-EWOULDBLOCK`, which is checked first.
+  Argument errors (`-EINVAL`) are checked next, before the init state, so
+  calling read, write or delete with bad arguments before init gives `-EINVAL`,
+  not `-EACCES`.
+- **Init.** `ecu_nvm_init()` is explicit and idempotent: it returns 0 again
+  after a success, and can be retried after a failure. It mounts existing
+  storage and never clears or formats it. The standard NVS startup recovery can
+  still perform flash operations, so init needs a suitable execution window.
+  `src/main.c` calls it first, before CAN and the task manager start.
+- **Serialization.** The mutex serializes whole operations, covering the shared
+  scratch buffer, validation, NVS access and the final copy. Application code
+  never holds it. Separate calls are not atomic with each other.
+- **Read.** A failed read leaves the caller's buffer untouched.
+- **Write.**
+  - The input must stay stable until the call returns.
+  - Writing unchanged data returns 0, because NVS suppresses the flash write.
+- **Delete** is idempotent.
+- **Payload.**
+  - Sizes are 1..`CONFIG_ECU_NVM_MAX_PAYLOAD_SIZE`, and all 16-bit version
+    values are valid, zero included.
+  - The SWC owns the payload's meaning and a portable serialization, so never
+    persist C structure padding.
+  - The manager owns the envelope and the integrity checks; SWCs add no storage
+    headers.
+- **Blocking.** Write, delete and mount can block for a long time, for example
+  during garbage collection or erase. Never call them from Task Manager
+  callbacks, CAN or UDS callbacks, ISRs or the system workqueue. Use an
+  SWC-owned thread instead.
 
-The application calls NVM init and required SWC configuration loads before
-`ecu_task_manager_start()`. Main does this before starting CAN/UDS/can_comm. The
-SWC's absent-record default does not automatically write flash during startup.
-No callback should depend on configuration whose startup validation failed.
+## Record IDs
 
-The mutex serializes complete operations, including the shared scratch buffer,
-record validation, NVS access and final caller-buffer copy. Concurrent readers
-wait for a writer; the mutex is not held by application code. There is no atomicity
-across multiple API calls/records. Write input must remain stable until return.
-A failed read leaves the entire caller buffer unchanged. Delete is idempotent.
-Write returns 0 for both a successful update and unchanged data suppressed by NVS.
-
-Payload sizes must be 1..`CONFIG_ECU_NVM_MAX_PAYLOAD_SIZE` (default 256, maximum
-configurable 4096). All 16-bit payload versions, including zero, are legal. SWCs
-own the payload's meaning and portable serialization; do not persist undocumented
-C structure padding. The manager owns the envelope, exact length/version checks
-and integrity validation, so SWCs do not add storage headers.
-
-## IDs and errors
-
-IDs are allocated at compile time by components, with no runtime allocator:
+IDs are fixed at compile time by each component; there is no runtime allocator.
 
 | ID range | Ownership |
 | --- | --- |
-| `0x0000` | Invalid/reserved by the framework |
-| `0x0001..0x0FFF` | Framework components |
-| `0x1000..0xFFFE` | SWCs; LED configuration owns `0x1000` |
-| `0xFFFF` | Forbidden: NVS uses it for sector-close/GC/free markers |
+| `0x0000` | Invalid |
+| `0x0001..0x0FFF` | Framework components (`ECU_NVM_FRAMEWORK_ID_MIN..MAX`) |
+| `0x1000..0xFFFE` | SWCs (`ECU_NVM_SWC_ID_MIN..MAX`); the LED configuration owns `0x1000` |
+| `0xFFFF` | Forbidden: NVS uses it for sector-close, GC and free markers |
 
-The NVS restriction was checked in the pinned Zephyr v4.5.0
-`subsys/kvss/nvs/nvs.c`, including sector-close and GC-done ATE construction. Do
-not infer that all uint16 values are usable application IDs merely from NVS's
-function signatures. Framework/SWC range ownership is a compile-time convention;
-the manager accepts both legal ranges and does not implement access control.
+The `0xFFFF` restriction was checked against `subsys/kvss/nvs/nvs.c` in the pinned
+Zephyr v4.5.0. The framework and SWC ranges are a convention: the manager accepts
+both ranges and does no access control.
 
-| Return | Meaning |
-| --- | --- |
-| `0` | Success |
-| `-ENOENT` | Missing or deleted record |
-| `-EPROTONOSUPPORT` | Different payload version, including an unknown newer version |
-| `-EMSGSIZE` | Structurally valid, CRC-checked record has a different payload size |
-| `-EBADMSG` | Bad/unsupported envelope, inconsistent/truncated/oversized record, data CRC failure, or invalid NVS region at mount |
-| `-EINVAL` | Reserved ID, NULL buffer, or zero/over-limit caller size |
-| `-EACCES` | Read/write/delete before successful init |
-| `-EWOULDBLOCK` | Called from ISR (checked first) |
-| `-ENODEV` | Partition/device unavailable or geometry unsupported |
-| `-EIO` | Underlying flash I/O or other backend failure |
-| `-ENOSPC` | NVS has insufficient space for a write |
+## Errors
 
-Version mismatch takes precedence over expected-size mismatch after complete
-integrity/structural validation. A stored record beyond the configured maximum
-is rejected as an unsupported container (`-EBADMSG`) without copying data; keep
-this bound stable across firmware revisions that need to share records.
+| Return | From | Meaning |
+| --- | --- | --- |
+| `0` | all | Success (for a write, also when the data is unchanged) |
+| `-EWOULDBLOCK` | all | Called from an ISR |
+| `-EINVAL` | read, write, delete | ID `0x0000` or `0xFFFF`, NULL buffer, or a size of zero or above the limit |
+| `-EACCES` | read, write, delete | Init has not succeeded |
+| `-ENOENT` | read | Record missing or deleted |
+| `-EBADMSG` | all but delete | Read: bad magic, length field of zero or not matching the stored size, a record above the configured maximum, or a data CRC failure. Init: inconsistent NVS area. NVS `-EDEADLK` and `-ESPIPE` also map here |
+| `-EPROTONOSUPPORT` | read | Different payload version, newer or older |
+| `-EMSGSIZE` | read | Valid record with a different payload size |
+| `-ENOSPC` | write, delete | NVS full |
+| `-ENODEV` | init | Partition or device unavailable, or unsupported geometry |
+| `-EIO` | all | Flash driver failure (read, write, erase), or a short write |
 
-Unknown newer payload versions are rejected. The caller decides whether to
-migrate explicitly, use defaults, or fail; the manager never silently overwrites
-or downgrades records. The LED demo uses defaults **only** for `-ENOENT`, and
-fails startup for version, size, corruption, I/O and invalid payload values.
+A read checks, in this order:
 
-## Private envelope and NVS integrity
+1. the envelope (magic and length);
+2. the version;
+3. the size.
 
-The manager's v1 container has exactly eight header bytes followed by the payload:
+A version mismatch therefore takes precedence over a size mismatch. Records
+larger than the configured maximum are rejected (`-EBADMSG`) without copying, so
+keep `CONFIG_ECU_NVM_MAX_PAYLOAD_SIZE` stable across firmware revisions that
+share records.
+
+The manager never migrates, overwrites or downgrades records on its own. On a
+version mismatch the caller decides whether to migrate, use defaults or fail.
+The LED demo uses its default **only** for `-ENOENT`, and fails startup on any
+other error, including a payload byte other than 0 or 1.
+
+## Record format and integrity
+
+Each record is one NVS entry: an 8-byte envelope followed by the payload.
 
 | Byte offset | Encoding |
 | --- | --- |
-| 0..3 | Magic/format tag `ECN1` (`45 43 4E 31`) |
-| 4..5 | Payload version, unsigned little endian 16-bit |
-| 6..7 | Exact payload byte count, unsigned little endian 16-bit |
-| 8.. | Payload bytes, without manager padding |
+| 0..3 | Magic `ECN1` (`45 43 4E 31`) |
+| 4..5 | Payload version, unsigned little-endian 16-bit |
+| 6..7 | Exact payload byte count, unsigned little-endian 16-bit (never 0) |
+| 8.. | Payload bytes, without padding |
 
-Serialization uses Zephyr byte-order helpers, not packed/native structures. No
-second copy of NVS metadata or duplicate CRC is added. `CONFIG_NVS_DATA_CRC=y` is
-selected by the component. The NVS CRC-32 protects all stored manager header and
-payload bytes; NVS's ATE CRC-8 protects metadata/completion independently. The
-manager requests the entire supported record into its own scratch buffer so
-NVS actually checks the data CRC; partial NVS reads do not perform that check.
-The manager validates the tag and length, then version and expected size, before
-copying the payload. CRC is accidental corruption detection, not authentication.
+```mermaid
+flowchart TD
+    r(["ecu_nvm_read(id, version, data, size)"]) --> isr{"ISR?"}
+    isr -- yes --> e1["-EWOULDBLOCK"]
+    isr -- no --> args{"valid id, data, size?"}
+    args -- no --> e2["-EINVAL"]
+    args -- yes --> lock["lock mutex"] --> init{"initialized?"}
+    init -- no --> e3["-EACCES"]
+    init -- yes --> nvs["nvs_read() of the whole record into the scratch buffer<br/>(full read, so NVS checks the data CRC)"]
+    nvs -- "driver error" --> e4["-EIO"]
+    nvs -- "CRC error" --> e5["-EBADMSG"]
+    nvs -- "not found" --> e6["-ENOENT"]
+    nvs -- ok --> env{"magic ECN1, length != 0,<br/>length == stored size - 8?"}
+    env -- no --> e5
+    env -- yes --> ver{"version == expected?"}
+    ver -- no --> e7["-EPROTONOSUPPORT"]
+    ver -- yes --> sz{"length == expected size?"}
+    sz -- no --> e8["-EMSGSIZE"]
+    sz -- yes --> copy["copy payload to caller"] --> ok(["0"])
+```
 
-The pinned NVS returns `-EIO` for both data CRC failure and device I/O failure.
-A small **private forwarding Zephyr flash device** observes errors returned by
-the real driver's read/write/erase functions. It forwards operations and page
-layout unchanged; NVS retains all storage algorithms. Under the manager mutex,
-a native NVS CRC `-EIO` without a driver failure becomes `-EBADMSG`, whereas an
-observed driver failure becomes public `-EIO`. This preserves distinguishable
-errors without patching Zephyr or reimplementing its record lookup/CRC/recovery.
-This adapter is not a runtime backend plugin or a physical flash driver.
+The envelope is serialized with Zephyr byte-order helpers, not with packed
+structures.
 
-NVS ignores incomplete or invalid **metadata** during recovery and may retain an
-older valid value, or report absence if none remains. The manager cannot identify
-a lost record whose metadata is no longer visible as a record; it does not claim
-to distinguish that case from a never-written ID. Corruption of a visible
-record's manager container/data is rejected distinctly. Enabling NVS data CRC on
-an area previously written without it is incompatible; use an exclusively
-allocated area and an explicit migration/erase procedure, never autoformat.
+How integrity is protected:
 
-The [Zephyr NVS documentation](https://docs.zephyrproject.org/latest/services/storage/nvs/nvs.html)
-explains full-read CRC validation, interrupted-write behavior, unchanged-data
-suppression and sector requirements; pinned local source is authoritative for
-this implementation's errno mapping.
+- The component selects `CONFIG_NVS_DATA_CRC=y`. The NVS CRC-32 protects the
+  envelope and the payload, and the NVS ATE CRC-8 protects the metadata.
+- The manager always reads the whole record, because NVS checks the data CRC
+  only on a full read.
+- The CRC detects accidental corruption. It is not authentication.
+
+Telling CRC failures apart from driver failures:
+
+- The pinned NVS returns `-EIO` for both a data CRC failure and a flash driver
+  failure.
+- To tell them apart, a small private forwarding flash device wraps the real
+  driver. It records whether a read, write or erase failed and forwards
+  everything else unchanged.
+- An NVS `-EIO` with no driver failure becomes `-EBADMSG`; a real driver failure
+  stays `-EIO`.
+- Zephyr is not patched. NVS still owns lookup, CRC checking and recovery.
+
+During recovery, NVS ignores incomplete or invalid **metadata** and may return
+an older valid value, or report the record as absent. The manager cannot tell
+such a lost record apart from an ID that was never written. Corruption in a
+visible record's envelope or data is reported as `-EBADMSG`.
+
+Enabling the NVS data CRC on an area that was written without it is
+incompatible. Use a dedicated area with an explicit migration or erase
+procedure, and never autoformat. The
+[Zephyr NVS documentation](https://docs.zephyrproject.org/latest/services/storage/nvs/nvs.html)
+covers CRC validation, interrupted writes, unchanged-data suppression and sector
+requirements.
 
 ## Partition and linker configuration
 
-Runtime initialization checks the whole partition: uniform power-of-two physical
-erase pages up to 64 KiB; exact page-aligned offset and size; 2..65535 sectors;
-power-of-two program alignment up to 32 bytes; maximum record plus NVS CRC and
-four aligned ATEs fitting one sector. One NVS sector equals one erase page. Invalid
-geometry fails with `-ENODEV`. Missing alias/driver fails at build or init.
-`CONFIG_NVS_INIT_BAD_MEMORY_REGION` is forbidden by a build assertion.
+`ecu_nvm_init()` checks the whole partition and returns `-ENODEV` unless all of
+these hold:
 
-| Board | Exclusive partition (offset within flash) | Geometry | Application support |
+- uniform power-of-two erase pages of at most 64 KiB, with one NVS sector per
+  page;
+- an offset and a size that are page-aligned;
+- 2..65535 sectors;
+- a power-of-two write block of at most 32 bytes;
+- the largest record, plus its CRC and four aligned ATEs, fits in one sector.
+
+Build-time checks:
+
+- A missing alias fails the build.
+- A build assertion forbids `CONFIG_NVS_INIT_BAD_MEMORY_REGION`, so storage is
+  never formatted automatically.
+
+| Board | Exclusive partition (flash offset) | Geometry | Status |
 | --- | --- | --- | --- |
-| Arduino UNO Q | Existing `storage_partition`, `0xE0000..0x100000`, 128 KiB | 16 × 8192-byte sectors; 16-byte programming | NVM enabled by application default |
-| native_sim | Existing `storage_partition`, `0xFC000..0x100000`, 16 KiB | 4 × 4096-byte sectors; 1-byte programming | NVM enabled; simulated persistence |
-| S32K148 EVB | None allocated or modified | DT describes 4096-byte erase / 8-byte program, but driver unavailable | NVM disabled; startup explicitly warns |
+| Arduino UNO Q | `storage_partition`, `0xE0000..0x100000`, 128 KiB | 16 × 8192-byte sectors, 16-byte write block | Enabled by default |
+| native_sim | `storage_partition`, `0xFC000..0x100000`, 16 KiB | 4 × 4096-byte sectors, 1-byte write block | Enabled; simulated, file-backed flash |
+| S32K148 EVB | None | Driver unavailable in the pinned HAL | Disabled; startup logs a warning |
 
-UNO Q's upstream node is `partition@e0000` (named `partition@f0000` before
-Zephyr v4.5.0, with the same `0xE0000` reg value). The alias reuses that existing
-area exclusively. Boot (`0..0x10000`), image-0 (`0x10000..0x78000`), image-1
-(`0x78000..0xE0000`) and storage partition offsets/sizes are unchanged.
+The `ecu-nvm` alias can point either at a `zephyr,mapped-partition` node (the
+binding used in-tree since Zephyr v4.5.0) or at a child of a legacy
+`fixed-partitions` node. For a mapped partition, `DT_REG_ADDR()` returns a CPU
+address (UNO Q: `0x080E0000`), so the component and the tests use
+`PARTITION_NODE_OFFSET()` for flash offsets.
 
-The `ecu-nvm` alias may target a `zephyr,mapped-partition` node (the binding
-used by in-tree boards since Zephyr v4.5.0) or a child of a legacy
-`fixed-partitions` node. Mapped partitions translate `reg` through `ranges`, so
-`DT_REG_ADDR()` yields a CPU address (UNO Q: `0x080E0000`). The component and
-tests therefore use `PARTITION_NODE_OFFSET()` for flash offsets and the
-linker-overlap assertion.
+On the UNO Q:
 
-Fixed partitions alone do not constrain the Zephyr linker. The existing UNO Q
-application uses direct boot at `0x08000000`, without
-`CONFIG_USE_DT_CODE_PARTITION` or MCUboot. `boards/arduino_uno_q.conf` now bounds
-`CONFIG_FLASH_LOAD_SIZE` to `0xE0000`, preserving that image origin and preventing
-a growing linked image from entering NVM. This does **not** install/enable a
-bootloader or relocate the application into the declared MCUboot image slot.
-For a future MCUboot build, select/use its code partition and appropriate boot
-configuration separately. An XIP build on the same internal flash must provide
-a positive, nonoverlapping linker load region; the component asserts this at
-build time. No hardware was flashed to exercise this change.
+- The alias reuses the existing upstream node `partition@e0000`; the other
+  partitions are unchanged.
+- Declaring partitions does not constrain the linker. The application boots
+  directly at `0x08000000`, without `CONFIG_USE_DT_CODE_PARTITION` and without
+  MCUboot.
+- `boards/arduino_uno_q.conf` limits `CONFIG_FLASH_LOAD_SIZE` to `0xE0000`, so
+  the linked image cannot grow into the NVM area.
+- For an XIP build on the same flash, the component asserts at build time that
+  the image region does not overlap the partition.
+- An MCUboot build needs its own code-partition and boot configuration.
 
-On S32K148 the upstream FTFC controller is disabled. A temporary build-only probe
-that enabled it and reserved a nonoverlapping test partition failed in Zephyr's
-`drivers/flash/soc_flash_mcux.c`: the pinned S32 HAL does not provide `fsl_flash.h`.
-No probe overlay was installed in the project. The normal board still builds
-with NVM disabled and reports unavailable persistence. Explicitly selecting
-`CONFIG_ECU_NVM=y` on S32K1 fails early with a clear CMake error. Implementing a
-new low-level driver or modifying HAL dependencies is outside this phase.
+On S32K148:
 
-Other boards must opt in, supply the exclusive partition/alias, reserve it in the
-linker and provide a supported Zephyr flash device. Sharing this area with
-settings/filesystems/bootloader data is unsupported.
+- The upstream FTFC flash controller is disabled.
+- Enabling it fails in `drivers/flash/soc_flash_mcux.c`, because the pinned S32
+  HAL lacks `fsl_flash.h`.
+- Setting `CONFIG_ECU_NVM=y` on S32K1 therefore fails early with a clear CMake
+  error.
 
-## LED SWC example and persistence ownership
+Other boards must opt in. They must provide:
 
-`app_led_config.c` owns one enabled flag (ID `0x1000`, version 1, one payload byte
-0/1). The normal default is enabled, preserving CAN LED behavior. The SWC validates
-its byte's semantic range after manager validation. The application startup loads
-it before the Task Manager begins.
+- an exclusive partition and the `ecu-nvm` alias;
+- a linker region that keeps the image out of that partition;
+- a supported flash driver.
 
-`app_led_config_set_enabled()` updates synchronized desired state and a generation
-under a short spinlock, then posts `ECU_EVENT_CONFIG_CHANGED` to the LED task. The
-task gives a coalescing semaphore to the **LED SWC-owned persistence thread**.
-That thread snapshots the payload and generation under the same spinlock, releases
-the lock, calls synchronous `ecu_nvm_write()`, then records success/error. It runs
-at preemptive priority 8 with a configurable default 2048-byte stack, separate
-from both the manager and the system workqueue.
+Sharing the area with settings, file systems or bootloader data is not
+supported.
 
-Changes arriving during a write remain dirty and request another pass. If an
-old write fails while a newer change exists, the newer snapshot is still tried.
-An unchanged failed snapshot is retained with its error and pending status;
-retry requires another setter call (including the same desired value). No endless
-retry loop or silent drop is introduced. Multiple intermediate settings can
-coalesce intentionally into the latest desired state; this is state persistence,
-not a history log. Clean unchanged values cause no NVM request; NVS also suppresses
-unchanged envelopes. No high-frequency CAN counters/LED transitions are persisted.
+## Application persistence example
 
-`app_led_config_status()` exposes pending durability and the last write errno.
-The sample diagnostic RoutineControl `0xF002`, present when NVM is enabled,
-accepts start/control 1 with one byte (0/1), or result/control 3 with no input.
-Its three output bytes are enabled, pending, and a nonzero last-error flag. A
-positive start response accepts the in-memory setting; it is **not** a durability
-acknowledgment. The handler only updates state/posts an event; it never writes
-flash. As with the existing benign demo routine, production authorization policy
-must be supplied by the application. Existing `0xF001` diagnostic LED is unchanged.
+`app/src/app_led_config.c` owns one record: ID `0x1000`, version 1, a single
+payload byte that is 0 or 1. The default is *enabled*.
+
+- `app_tasks_init()` calls `app_led_config_init()` before the task manager
+  starts. It loads the value and starts the persistence thread.
+- That thread exists only with `CONFIG_ECU_NVM`. Its priority is
+  `CONFIG_APP_LED_PERSIST_PRIORITY` (default 8) and its stack size
+  `CONFIG_APP_LED_PERSIST_STACK_SIZE` (default 2048).
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as UDS worker (RID 0xF002) or other caller
+    participant CFG as app_led_config
+    participant TM as Task manager (led_main)
+    participant P as app_led_persistence_thread
+    participant N as ecu_nvm
+    U->>CFG: app_led_config_set_enabled(v)
+    CFG->>CFG: spinlock: if changed, enabled = v, generation++
+    CFG->>TM: ecu_task_notify(app_led_task, CONFIG_CHANGED)
+    CFG-->>U: 0 (accepted in memory, not yet durable)
+    TM->>CFG: app_led_config_request_persistence()
+    CFG->>P: k_sem_give(config_wake)
+    TM->>TM: re-evaluate LED with the new setting
+    P->>CFG: spinlock: snapshot value and generation; dirty?
+    alt dirty
+        P->>N: ecu_nvm_write(0x1000, v1, 1 byte)  (blocking, no lock held)
+        N-->>P: result
+        P->>CFG: spinlock: record error; saved_generation = snapshot if ok
+        opt a newer change arrived during the write
+            P->>P: k_sem_give(config_wake) again
+        end
+    end
+```
+
+- **Changes during a write.** A change that arrives during a write stays dirty
+  and triggers another pass. If the earlier write failed, the newer snapshot is
+  still tried.
+- **Failed writes.** A write that failed with no newer change keeps its error
+  and its pending status. It is retried only when the setter is called again,
+  even with the same value. There is no endless retry loop and no silent drop.
+- **Coalescing.** Intermediate settings may coalesce into the latest one: this
+  is state persistence, not a history log. High-frequency data such as CAN
+  counters or LED transitions is never persisted.
+- **Status.** `app_led_config_status()` reports the pending state and the
+  errno of the last write.
+
+RoutineControl `0xF002` exposes this setting over UDS:
+
+- **Start** (`0x01`) takes one byte, 0 or 1.
+- **Results** (`0x03`) takes no input.
+- Both return three bytes: `[enabled, pending, last write failed]`.
+- **Errors:** stop returns NRC `0x12`, a wrong length `0x13`, a value above 1
+  `0x31`, and a rejected setter `0x22`.
+- A positive start response means the setting was accepted **in memory**. It is
+  not an acknowledgement that the value is durable.
+- The handler never writes flash.
+- Production use needs an authorization policy from the application.
 
 ## Flash timing, wear and hardware validation
 
-Write/delete/mount can block for a substantial time, including GC/erase. Never
-invoke writes/deletes from Task Manager, CAN RX, UDS dispatch callbacks, ISR or
-the system workqueue. The SWC-owned worker prevents software serialization of
-those callbacks behind flash work, but cannot eliminate hardware flash stalls.
+Software design cannot remove hardware flash stalls. On single-bank controllers,
+programming and erasing can stall instruction fetch for every thread and delay
+CAN ISRs. Some drivers also mask interrupts; the pinned MCUX driver does.
 
-On single-bank controllers, programming/erase can stall instruction fetch across
-threads and even delay CAN ISRs. Some drivers also disable interrupts: the pinned
-MCUX driver documents and contains IRQ-masked flash operations. UNO Q's NVM area
-is in bank 1, which also contains the direct-boot image; do not assume dual-bank
-hardware makes these accesses independent. CAN reception, can_comm TX schedules
-and UDS deadlines can all be affected. No real-time-safe write guarantee is made.
+On the UNO Q, the NVM area is in bank 1, which also holds the direct-boot image.
+CAN reception, can_comm TX timing and UDS deadlines can therefore all be
+affected. No real-time-safe write is guaranteed.
 
 Before enabling persistence in a real ECU workload, measure on the target:
 
-1. Observed read/write/delete and erase/GC worst latency, including a nearly-full
-   partition, unchanged writes, and concurrent SWC requests.
-2. CAN ISR/RX drops, TX spacing/lateness, UDS poll gaps/P2/transport timeouts during
-   those operations; use target timestamps/GPIO or trace instrumentation.
-3. Persistence and deletion after reset and full power removal, plus version and
-   size mismatch policy on the next boot.
-4. Persistence worker/Task Manager/CAN/UDS stack headroom through all error paths.
+1. The worst-case latency of read, write, delete and erase/GC. Include a
+   nearly full partition, unchanged writes and concurrent requests.
+2. CAN RX drops, TX spacing and UDS poll gaps, P2 deadlines and transport
+   timeouts during those operations, using timestamps, GPIO toggles or tracing.
+3. That records persist and deletions hold after a reset and after full power
+   removal, together with the version and size mismatch policy on the next
+   boot.
+4. Stack headroom of the persistence thread, the task manager, CAN and UDS on all
+   error paths.
 
-All of these target measurements remain **unverified** in this delivery. Native
-flash simulation validates software behavior, not hardware flash stalls, wear,
-power-loss electrical behavior, bootloader compatibility or timing guarantees.
-Plan flash endurance and write frequency from the real device specifications.
+None of these target measurements has been made yet. Native flash simulation
+validates the software behaviour only. It does not cover hardware stalls, wear,
+power loss, bootloader compatibility or timing. Plan write frequency from the
+device's endurance specification.
+
+## Configuration
+
+| Kconfig symbol | Default | Range | Meaning |
+| --- | --- | --- | --- |
+| `CONFIG_ECU_NVM` | y on native_sim and UNO Q (root `Kconfig`) | | Enable. Selects `FLASH`, `FLASH_MAP`, `FLASH_PAGE_LAYOUT`, `NVS`, `NVS_DATA_CRC` |
+| `CONFIG_ECU_NVM_MAX_PAYLOAD_SIZE` | 256 | 1–4096 | Largest payload, which is also the size of the shared scratch buffer |
+| `CONFIG_APP_LED_PERSIST_STACK_SIZE` | 2048 | 1024–16384 | Demo persistence thread stack, in bytes (root `Kconfig`) |
+| `CONFIG_APP_LED_PERSIST_PRIORITY` | 8 | 0–14 | Demo persistence thread priority (root `Kconfig`) |
 
 ## Automated verification
 
-- `tests/nvm`: arguments/IDs/ISR rejection, explicit initialization, invalid-region
-  rejection without autoformat and retry, version/size/unchanged writes, malformed
-  envelopes stored with valid NVS metadata/data CRC, simulator data bit corruption
-  with unchanged ATE, distinct driver I/O failure, concurrent callers, sector
-  rotations/GC, full-storage error and read-only remount checks.
-- `tests/nvm_app`: required init ordering, missing defaults and explicit rejection
-  of newer/invalid configuration, real application callbacks handing work to the
-  SWC thread, updates while a simulated write is held, manager progress during
-  that write, no clean unchanged writes, visible error and explicit retry.
-- `tests/nvm_reboot`: native_sim software reboot actually restarts the process
-  with file-backed flash; a fresh manager mounts records and checks data,
-  tombstones, version and size errors. This is not a physical power-cycle test.
+| Suite | Covers |
+| --- | --- |
+| `tests/nvm` | Argument, ID and ISR rejection; explicit init; invalid region rejected without autoformat, then retry; version, size and unchanged writes; malformed envelopes with valid NVS CRC; data bit corruption; distinct driver I/O failures; concurrent callers; sector rotation and GC; full storage; read-only remount |
+| `tests/nvm_backend` | Production NVS adapter with fault injection: device readiness, erase-page geometry and uniformity, write alignment and capacity, NVS result classification, observed driver failures |
+| `tests/nvm_app` | Init order; missing-record default; rejecting newer or invalid configuration; callbacks handing work to the SWC thread; updates during a held write; no writes for unchanged values; visible error and explicit retry |
+| `tests/nvm_reboot` | native_sim software reboot with file-backed flash. Records, tombstones and version and size errors survive a process restart (not a physical power cycle) |
 
-The existing Twister discovery and GitHub component coverage include these suites
-and the new component automatically. `./tools/run_docker.sh` also exercises the
-existing SocketCAN integrations and the application startup smoke test.
-
-`tools/test_nvm_socketcan.py` additionally runs the real application twice over
-raw SocketCAN with one temporary file-backed flash. It verifies RoutineControl
-input validation, configuration acceptance/durability status and the restored
-setting in the second fresh process. Docker CI and GitHub's Linux workflow run
-this after the application smoke test; no kernel ISO-TP socket is required.
+Twister and the component coverage report include these suites automatically.
+`tools/test_nvm_socketcan.py` runs the real application twice over SocketCAN,
+sharing one temporary flash file. It checks RoutineControl `0xF002` validation,
+the durability status and the restored setting in the second process. GitHub CI
+and `tools/run_ci.sh` run it after the application smoke test; see
+[Testing](testing.md).

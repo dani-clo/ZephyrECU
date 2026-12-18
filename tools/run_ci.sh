@@ -21,7 +21,8 @@ Usage: tools/run_ci.sh [--unit-only] [--update] [--timing strict|report]
 
 Check DBC generation/codecs and run every native_sim Twister suite below tests/.
 By default also run
-raw CAN, can_comm and UDS integration tests and the application smoke test on vcan0.
+raw CAN, can_comm and UDS integration tests, the application smoke test and the
+NVM application persistence test on vcan0.
 --unit-only skips SocketCAN, requiring no vcan interface or NET_ADMIN.
 --update resolves west dependencies; a fresh workspace always initializes them.
 --timing defaults to report for host timing; functional checks always apply.

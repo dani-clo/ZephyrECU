@@ -11,7 +11,8 @@ come from the Zephyr build directory.
 
 - The board on a CAN bus with the host adapter, with termination. Bring the host
   interface up at the board's bitrate, e.g.
-  `sudo ip link set can0 up type can bitrate 500000`.
+  `sudo ip link set can0 up type can bitrate 500000`. The script uses `can0` by
+  default; pass `--can <iface>` for another interface.
 - Optional: the console on a USB-UART adapter (`--console /dev/ttyUSB0`).
 - The workspace virtual environment with `tools/requirements-codegen.txt`.
 

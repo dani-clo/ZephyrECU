@@ -1,0 +1,80 @@
+# Doxygen configuration for the ZephyrECU API reference.
+# Run from the repository root: doxygen docs/Doxyfile
+# Output: docs/api/html/index.html (gitignored). Requires Doxygen >= 1.9.8.
+# The firmware build runs it automatically (target zephyrecu_docs); CI runs it
+# with WARN_AS_ERROR = FAIL_ON_WARNINGS.
+
+PROJECT_NAME           = ZephyrECU
+PROJECT_BRIEF          = "Lightweight non-AUTOSAR ECU framework on Zephyr RTOS"
+OUTPUT_DIRECTORY       = docs/api
+FULL_PATH_NAMES        = YES
+STRIP_FROM_PATH        = .
+STRIP_FROM_INC_PATH    = components/can_if/include \
+                         components/can_comm/include \
+                         components/can_comm/generated \
+                         components/diag_uds/include \
+                         components/nvm/include \
+                         components/task_manager/include \
+                         app/include
+JAVADOC_AUTOBRIEF      = YES
+OPTIMIZE_OUTPUT_FOR_C  = YES
+MARKDOWN_SUPPORT       = YES
+TOC_INCLUDE_HEADINGS   = 3
+AUTOLINK_SUPPORT       = YES
+TYPEDEF_HIDES_STRUCT   = YES
+EXTRACT_ALL            = NO
+EXTRACT_STATIC         = NO
+SORT_MEMBER_DOCS       = NO
+
+# Public API and narrative pages only. Private headers (src/*_private.h) and
+# work notes (docs/phase-*) are intentionally excluded.
+INPUT                  = README.md \
+                         docs/architecture.md \
+                         docs/can-if.md \
+                         docs/can-comm.md \
+                         docs/dbc-codegen.md \
+                         docs/diag-uds.md \
+                         docs/nvm.md \
+                         docs/task-manager.md \
+                         docs/testing.md \
+                         docs/container-ci.md \
+                         docs/hil-testing.md \
+                         docs/arduino-uno-q.md \
+                         components/can_if/include \
+                         components/can_comm/include \
+                         components/can_comm/generated \
+                         components/diag_uds/include \
+                         components/nvm/include \
+                         components/task_manager/include \
+                         app/include
+FILE_PATTERNS          = *.h *.md
+RECURSIVE              = NO
+EXCLUDE_SYMBOLS        = ZEPHYRECU_*_H_
+USE_MDFILE_AS_MAINPAGE = README.md
+
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_IF_INCOMPLETE_DOC = YES
+WARN_NO_PARAMDOC       = YES
+WARN_AS_ERROR          = NO
+
+GENERATE_HTML          = YES
+HTML_OUTPUT            = html
+HTML_FOOTER            = docs/doxygen/footer.html
+GENERATE_TREEVIEW      = YES
+SEARCHENGINE           = YES
+GENERATE_LATEX         = NO
+
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = NO
+
+# The build overrides HAVE_DOT = NO when Graphviz is not installed.
+HAVE_DOT               = YES
+DOT_IMAGE_FORMAT       = svg
+INTERACTIVE_SVG        = NO
+INCLUDE_GRAPH          = YES
+INCLUDED_BY_GRAPH      = YES
+CALL_GRAPH             = NO
+CALLER_GRAPH           = NO
