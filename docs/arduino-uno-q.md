@@ -25,8 +25,13 @@ NVM uses the existing 128 KiB storage partition at flash offset `0xE0000`.
 The application retains its direct-boot origin at `0x08000000`; its linker load
 size is bounded before storage. This build does not enable MCUboot or change
 partition offsets. A mass erase can destroy configuration; use an application-only
-programming flow and verify tool behavior on the target. Reset/power-cycle
-persistence and flash-write effects on CAN/UDS remain unverified. See the
+programming flow and verify tool behavior on the target. Persistence across an
+MCU reset is verified by the hardware-in-the-loop tests; power-cycle persistence
+and flash-write effects on CAN/UDS timing remain unverified. See the
 [NVM contract](nvm.md) for details.
+
+To verify a flashed board over CAN with an external adapter, run
+`python tools/hil_test.py --console /dev/ttyUSB0 --flash`;
+see [hardware-in-the-loop tests](hil-testing.md).
 
 [Back to the README](../README.md).

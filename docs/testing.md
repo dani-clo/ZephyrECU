@@ -2,6 +2,8 @@
 
 Unit tests, SocketCAN integration tests, manual checks and GitHub Actions
 for ZephyrECU. See the [README](../README.md) for cloning and firmware builds.
+To test a flashed board over a real CAN bus, see
+[hardware-in-the-loop tests](hil-testing.md).
 
 ## Virtual test environment
 
@@ -249,7 +251,8 @@ segmented identity responses. Full DID/RID contracts are in the
 The native argument parser requires `--can-if=vcan0`, with `=`; its default
 interface is `zcan0`. Keep the selected interface up. The pinned native driver
 can leave TX pending after a host write failure; restart the simulator if that
-occurs. Physical bus-off and electrical behavior require hardware testing.
+occurs. Physical bus-off and electrical behavior require hardware testing; see
+[hardware-in-the-loop tests](hil-testing.md).
 
 ## GitHub Actions
 
