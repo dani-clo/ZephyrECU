@@ -24,6 +24,41 @@ static void on_led_command(can_signal_id_t signal,
 	(void)ecu_task_notify(app_led_task, ECU_EVENT_CAN_RX);
 }
 
+/* Demand raw r is r * 0.1; EventValue raw e is e * 0.25 - 10, so
+ * e = (2r + 200) / 5, rounded to nearest (ties away from zero). The DBC bounds
+ * Demand to [-1000, 1000], giving e in [-360, 440]: always representable.
+ */
+static int16_t demand_to_event_value(int64_t demand_raw)
+{
+	int64_t num = 2 * demand_raw + 200;
+
+	return (int16_t)(num >= 0 ? (num + 2) / 5 : -((-num + 2) / 5));
+}
+
+/* Runs on can_comm's dispatcher only when Demand changes. EventValue is
+ * TRIGGERED_ON_CHANGE, so its setter alone schedules StatusEvent (0x221).
+ * EventCount (PENDING, wraps at 255) counts EventValue changes; it is written
+ * first so the triggered frame carries it. Changes coalesced by the 15 ms
+ * min-delay still count, so a receiver can see how many it did not observe.
+ * Only this callback writes these signals, so get-then-set does not race.
+ */
+static void on_demand(can_signal_id_t signal, const can_comm_sample_t *sample, void *context)
+{
+	ARG_UNUSED(signal);
+	ARG_UNUSED(context);
+	int16_t value = demand_to_event_value(sample->raw);
+	int16_t current;
+	uint8_t count;
+	bool valid;
+	int ret = can_signal_status_event_event_value_get_raw(&current, &valid);
+
+	if (ret == 0 && current == value) { return; }
+	if (ret == 0) { ret = can_signal_status_event_event_count_get_raw(&count, &valid); }
+	if (ret == 0) { ret = can_signal_status_event_event_count_set_raw((uint8_t)(count + 1U)); }
+	if (ret == 0) { ret = can_signal_status_event_event_value_set_raw(value); }
+	if (ret != 0) { LOG_ERR("StatusEvent update failed: %d", ret); }
+}
+
 static void led_main(uint32_t events)
 {
 	if (events & ECU_EVENT_CONFIG_CHANGED) { app_led_config_request_persistence(); }
@@ -61,6 +96,10 @@ int app_tasks_init(void)
 	if (ret == 0) {
 		ret = can_comm_register_signal_callback(CAN_SIGNAL_LED_COMMAND_LED_REQUEST,
 						on_led_command, NULL);
+	}
+	if (ret == 0) {
+		ret = can_comm_register_signal_callback(CAN_SIGNAL_LED_COMMAND_DEMAND,
+						on_demand, NULL);
 	}
 	return ret;
 }

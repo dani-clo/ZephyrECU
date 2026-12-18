@@ -116,6 +116,13 @@ borrowed signal sample. The LED task reads a synchronized current sample with
 the LED off after RX expiry. Coalescing intentionally processes the latest state.
 The monitor updates generated status cache fields; independent can_comm periodic
 TX publishes them. Existing diagnostic LED control remains on its separate GPIO.
+A second signal callback, invoked only when `LedCommand.Demand` changes, converts
+it to `StatusEvent.EventValue` (same physical value, rounded to the 0.25 step) in
+the dispatcher. EventValue is `TRIGGERED_ON_CHANGE`, so can_comm sends 0x221 only
+when the converted value changes, at most once per 15 ms with the latest value.
+The value is held after LedCommand expiry. `EventCount` (wrapping at 255) is
+incremented on every EventValue change, including changes coalesced by the
+min-delay, so a receiver can detect changes it did not observe.
 
 Default preemptive priorities (smaller number is more urgent) are:
 
