@@ -1,8 +1,20 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
+#include <zephyr/dt-bindings/gpio/gpio.h>
+
 / {
 	chosen {
 		zephyr,canbus = &fdcan1;
+	};
+};
+
+/* Drive D3 (PB0) high at startup to enable the CAN shield transceiver. */
+&gpiob {
+	can-transceiver-enable {
+		gpio-hog;
+		gpios = <0 GPIO_ACTIVE_HIGH>;
+		output-high;
+		line-name = "can-transceiver-enable";
 	};
 };
 
