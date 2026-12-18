@@ -10,7 +10,7 @@ ISO-TP transport bundled with it (`isotp-c`). All CAN traffic goes through
 Applications register synchronous **DID** (data identifier) and **routine**
 handlers and include only `diag_uds.h`. They never see CAN identifiers, the
 upstream server type or ISO-TP APIs. One worker thread owns all protocol state.
-See [Architecture](architecture.md) for the system view. Every return code is
+See [Architecture](../architecture.md) for the system view. Every return code is
 listed in the API reference (`diag_uds.h`, Doxygen group *UDS diagnostics*).
 
 ### Glossary
@@ -232,7 +232,7 @@ primary `led0`. native_sim keeps both LED states in memory and logs them.
 - **Statistics.** The poll count, the largest poll gap and gaps of at least 5 ms
   appear in the statistics. These are scheduling observations, not an on-target
   timing certification. How the host tests treat them is described in
-  [Testing](testing.md).
+  [Testing](../testing/overview.md).
 
 ## Output, backpressure and errors
 

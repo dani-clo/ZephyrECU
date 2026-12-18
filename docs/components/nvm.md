@@ -16,7 +16,7 @@ It does **not** provide:
 
 Software components (SWCs) that need persistence own a thread that calls the
 blocking write. The demo LED configuration shows this pattern. See
-[Architecture](architecture.md) for where it fits. Every return code is listed
+[Architecture](../architecture.md) for where it fits. Every return code is listed
 in the API reference (`ecu_nvm.h`, Doxygen group *Persistent data*).
 
 To use it:
@@ -352,4 +352,4 @@ Twister and the component coverage report include these suites automatically.
 sharing one temporary flash file. It checks RoutineControl `0xF002` validation,
 the durability status and the restored setting in the second process. GitHub CI
 and `tools/run_ci.sh` run it after the application smoke test; see
-[Testing](testing.md).
+[Testing](../testing/overview.md).

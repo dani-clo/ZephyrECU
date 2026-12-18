@@ -13,7 +13,7 @@ APIs. It owns the `zephyr,canbus` controller selected in Devicetree and provides
 - atomic counters and controller state.
 
 `can_comm` (application signals) and `diag_uds` (diagnostics) are its two
-consumers in the demo. See [Architecture](architecture.md) for the full picture
+consumers in the demo. See [Architecture](../architecture.md) for the full picture
 and the API reference (`can_if.h`, Doxygen group *CAN interface*) for every
 function's return codes.
 

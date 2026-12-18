@@ -21,7 +21,7 @@
  * task that is due or has pending events. There is no dynamic registration,
  * per-task priority, stop API or shutdown.
  *
- * @see @ref md_docs_2task-manager "Application task manager"
+ * @see @ref md_docs_2components_2task-manager "Application task manager"
  * @{
  */
 

@@ -1,7 +1,7 @@
 # Testing
 
 Unit tests, SocketCAN integration tests, manual checks and GitHub Actions
-for ZephyrECU. See the [README](../README.md) for cloning and firmware builds.
+for ZephyrECU. See the [README](../../README.md) for cloning and firmware builds.
 To test a flashed board over a real CAN bus, see
 [hardware-in-the-loop tests](hil-testing.md).
 
@@ -48,7 +48,7 @@ workspace/
   build/
 ```
 
-Clone the repository as described in the [README](../README.md) (section "Clone and setup").
+Clone the repository as described in the [README](../../README.md) (section "Clone and setup").
 Then run these commands from the workspace root:
 
 ```sh
@@ -90,10 +90,10 @@ signal snapshots, bounds, validity expiry, all three TX modes, coalescing,
 min-delay, periodic phase anchoring and submission/completion errors.
 Task Manager tests cover explicit startup, ISR notifications, event coalescing,
 sequential callbacks, deterministic scheduling/statistics and CAN-to-task LED
-processing alongside independent CAN TX; see the [contract](task-manager.md).
+processing alongside independent CAN TX; see the [contract](../components/task-manager.md).
 NVM suites use the Zephyr flash simulator for validated envelopes, CRC corruption,
 backend errors, concurrent writers, sector rotation/full storage, SWC persistence
-ownership and process reboot persistence; see [NVM](nvm.md). Physical power-cycle,
+ownership and process reboot persistence; see [NVM](../components/nvm.md). Physical power-cycle,
 flash latency and CAN/UDS impact still require target measurements.
 
 `tests/nvm_backend` additionally tests the production NVS adapter with dependency
@@ -168,7 +168,7 @@ RX, PDU callbacks independently of raw signal changes, periodic/event/mixed TX,
 invalid payload rejection and timeout/revalidation. It also exchanges UDS
 TesterPresent on the same controller using raw CAN, without kernel ISO-TP.
 It does not drive GPIO or install application SWCs. See the
-[communication contract](can-comm.md) for the DBC and runtime APIs.
+[communication contract](../components/can-comm.md) for the DBC and runtime APIs.
 
 ## Manual CAN test
 
@@ -253,7 +253,7 @@ The script starts the real application twice with one temporary file-backed
 flash image. It sends RoutineControl `0xF002` over raw SocketCAN (single frames,
 no kernel ISO-TP needed), checks input validation and the durability status, then
 verifies that the second fresh process restores the saved LED setting. See
-[persistent data](nvm.md) for the contract.
+[persistent data](../components/nvm.md) for the contract.
 
 ## Manual diagnostics
 
@@ -264,7 +264,7 @@ the positive response ends in its state byte. Physical request/response IDs are
 `0x7E0`/`0x7E8`, functional request ID `0x7DF`. DID `0xF190` returns the demo
 identity and DID `0xF186` returns the session byte; use an ISO-TP tester to receive
 segmented identity responses. Full DID/RID contracts are in the
-[diagnostic design](diag-uds.md).
+[diagnostic design](../components/diag-uds.md).
 
 The native argument parser requires `--can-if=vcan0`, with `=`; its default
 interface is `zcan0`. Keep the selected interface up. The pinned native driver
@@ -372,7 +372,7 @@ module availability or package installation on the GitHub runner image.
 ### API documentation
 
 The `docs` job installs Doxygen and Graphviz from Ubuntu 24.04 (Doxygen 1.9.8)
-and runs `docs/Doxyfile` with `WARN_AS_ERROR = FAIL_ON_WARNINGS`, so an
+and runs `docs/doxygen/Doxyfile` with `WARN_AS_ERROR = FAIL_ON_WARNINGS`, so an
 undocumented public symbol, a missing `@param` or a broken reference fails the
 pipeline. The HTML is uploaded as the `api-docs` artifact and, on `main`,
 published under `/api/` next to the coverage report.
@@ -397,7 +397,7 @@ To check the documentation like CI does, without a Zephyr build, run from the
 repository:
 
 ```sh
-printf '@INCLUDE = docs/Doxyfile\nWARN_AS_ERROR = FAIL_ON_WARNINGS\n' | doxygen -
+printf '@INCLUDE = docs/doxygen/Doxyfile\nWARN_AS_ERROR = FAIL_ON_WARNINGS\n' | doxygen -
 xdg-open docs/api/html/index.html
 ```
 

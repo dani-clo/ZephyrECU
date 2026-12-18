@@ -10,9 +10,9 @@ and UDS diagnostics through a modular architecture, without the complexity
 of a full AUTOSAR stack.
 
 Start with the [architecture overview](docs/architecture.md), then see the
-[CAN interface](docs/can-if.md), [communication](docs/can-comm.md),
-[DBC code generation](docs/dbc-codegen.md), [diagnostic](docs/diag-uds.md),
-[application task](docs/task-manager.md) and [persistent data](docs/nvm.md)
+[CAN interface](docs/components/can-if.md), [communication](docs/components/can-comm.md),
+[DBC code generation](docs/components/dbc-codegen.md), [diagnostic](docs/components/diag-uds.md),
+[application task](docs/components/task-manager.md) and [persistent data](docs/components/nvm.md)
 pages for behaviour and limitations. The full API reference is generated with
 Doxygen; see the Documentation section below.
 
@@ -69,7 +69,7 @@ For a new HAL family, add its module (for example, `hal_stm32`) to
 
 NVM is enabled by default on UNO Q and native_sim. S32K148 currently lacks
 the required flash driver in the pinned HAL and builds with persistence disabled;
-see the [NVM contract](docs/nvm.md) for partition bounds and validation limits.
+see the [NVM contract](docs/components/nvm.md) for partition bounds and validation limits.
 
 The reference target is NXP S32K148 EVB (`s32k148_evb`). Build for it or
 Arduino UNO Q with:
@@ -88,7 +88,7 @@ builds with its upstream board definition alone. Firmware outputs are in
 west flash
 ```
 
-See the [UNO Q guide](docs/arduino-uno-q.md) for flashing and
+See the [UNO Q guide](docs/boards/arduino-uno-q.md) for flashing and
 console setup for this specific board without a west runner and using adb instead.
 
 ## Docker and testing
@@ -100,14 +100,14 @@ run the unit tests, integration tests and application smoke test with:
 ./tools/run_docker.sh
 ```
 
-See [Testing](docs/testing.md) for Docker and native virtual environment setup,
+See [Testing](docs/testing/overview.md) for Docker and native virtual environment setup,
 unit tests, integration tests, manual CAN checks and GitHub Actions.
 
 DBC generator tests and compiled C round-trips against cantools can be run with
 `python -m unittest discover -s tests/codegen -v`; see the
 [fixture suite](tests/codegen/fixtures/) README for dependencies and coverage.
 Custom DBCs can generate without YAML using `--dbc network.dbc --node ECU`;
-see [DBC code generation](docs/dbc-codegen.md) for DBC attributes and optional
+see [DBC code generation](docs/components/dbc-codegen.md) for DBC attributes and optional
 YAML overrides.
 
 ## Documentation
@@ -125,4 +125,4 @@ pages in [`docs/`](docs/):
 
 Architecture and flow diagrams are written in Mermaid inside the Markdown pages,
 so they render both on GitHub and in the Doxygen HTML. See
-[Testing](docs/testing.md) for the CI check.
+[Testing](docs/testing/overview.md) for the CI check.

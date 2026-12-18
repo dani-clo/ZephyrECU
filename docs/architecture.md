@@ -8,11 +8,11 @@ header, documented in the API reference.
 
 | Component | Header | Role | Details |
 | --- | --- | --- | --- |
-| `can_if` | `can_if.h` | Sole owner of the CAN controller: RX routing, raw TX | [CAN interface](can-if.md) |
-| `can_comm` | `can_comm.h`, generated `can_cfg.h` / `can_signals.h` | DBC signals: RX cache and callbacks, TX scheduling | [CAN communication](can-comm.md), [DBC code generation](dbc-codegen.md) |
-| `diag_uds` | `diag_uds.h` | UDS server (iso14229 + isotp-c) over can_if | [UDS diagnostics](diag-uds.md) |
-| `nvm` | `ecu_nvm.h` | Versioned persistent records on NVS | [Persistent data](nvm.md) |
-| `task_manager` | `ecu_task_manager.h` | Periodic and event-driven application callbacks on one thread | [Task manager](task-manager.md) |
+| `can_if` | `can_if.h` | Sole owner of the CAN controller: RX routing, raw TX | [CAN interface](components/can-if.md) |
+| `can_comm` | `can_comm.h`, generated `can_cfg.h` / `can_signals.h` | DBC signals: RX cache and callbacks, TX scheduling | [CAN communication](components/can-comm.md), [DBC code generation](components/dbc-codegen.md) |
+| `diag_uds` | `diag_uds.h` | UDS server (iso14229 + isotp-c) over can_if | [UDS diagnostics](components/diag-uds.md) |
+| `nvm` | `ecu_nvm.h` | Versioned persistent records on NVS | [Persistent data](components/nvm.md) |
+| `task_manager` | `ecu_task_manager.h` | Periodic and event-driven application callbacks on one thread | [Task manager](components/task-manager.md) |
 
 ## Layers
 
@@ -184,9 +184,9 @@ sequenceDiagram
 
 UDS requests go through the dispatcher into the UDS worker, which calls the
 demo handlers and replies on `0x7E8`; see the request diagram in
-[diag-uds.md](diag-uds.md). Routine `0xF002` changes the LED setting in memory.
+[diag-uds.md](components/diag-uds.md). Routine `0xF002` changes the LED setting in memory.
 The LED task then wakes the persistence thread, which performs the blocking NVM
-write; see the persistence diagram in [nvm.md](nvm.md).
+write; see the persistence diagram in [nvm.md](components/nvm.md).
 
 ## Build, documentation and CI
 
@@ -196,7 +196,7 @@ flowchart LR
     gen --> build
     src["components/, app/, src/"] --> build["west build<br/>(CMake + Zephyr)"]
     build --> fw["build/zephyr/zephyr.elf / .exe"]
-    hdr["public headers + docs/*.md + README.md"] --> dox["doxygen docs/Doxyfile<br/>(target zephyrecu_docs, part of every build<br/>when Doxygen is installed)"]
+    hdr["public headers + docs/**/*.md + README.md"] --> dox["doxygen docs/doxygen/Doxyfile<br/>(target zephyrecu_docs, part of every build<br/>when Doxygen is installed)"]
     build -.-> dox
     dox --> api["docs/api/html (gitignored)"]
     subgraph CI["GitHub Actions (.github/workflows/ci.yml)"]
@@ -215,5 +215,5 @@ flowchart LR
   page or the Doxygen configuration changes. If Doxygen is not installed, CMake
   prints a warning and the firmware build continues. To skip it, pass
   `-DZEPHYRECU_DOCS=OFF`.
-- **Testing:** [Testing](testing.md) describes the unit tests, the integration
+- **Testing:** [Testing](testing/overview.md) describes the unit tests, the integration
   tests, the Docker runner (`tools/run_docker.sh`) and the CI jobs.

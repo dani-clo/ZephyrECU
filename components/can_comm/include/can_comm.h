@@ -23,7 +23,7 @@
  *
  * Every function in this group returns `-EWOULDBLOCK` when called from an ISR.
  *
- * @see @ref md_docs_2can-comm "CAN communication", @ref md_docs_2dbc-codegen "DBC code generation"
+ * @see @ref md_docs_2components_2can-comm "CAN communication", @ref md_docs_2components_2dbc-codegen "DBC code generation"
  * @{
  */
 

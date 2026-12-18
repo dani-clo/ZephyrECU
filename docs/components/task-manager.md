@@ -10,7 +10,7 @@ the task runs on its period or when events arrive, whichever comes first.
 Tasks are defined at build time. There is no dynamic registration, allocation,
 per-task priority, stop API or shutdown. Component threads (the `can_if`
 dispatcher, the `can_comm` scheduler, the UDS worker and SWC persistence threads)
-keep their own scheduling. See [Architecture](architecture.md) for how they fit
+keep their own scheduling. See [Architecture](../architecture.md) for how they fit
 together. Every return code is listed in the API reference
 (`ecu_task_manager.h`, Doxygen group *Application task manager*).
 
@@ -234,5 +234,5 @@ with explicit absolute ticks. This verifies boundaries, missed releases, phase
 preservation, ordering of simultaneous tasks and counter saturation, without
 depending on host timing. This test-only access is not a public API.
 
-Run all suites with the Twister command in [Testing](testing.md), or with
+Run all suites with the Twister command in [Testing](../testing/overview.md), or with
 `./tools/run_docker.sh`.

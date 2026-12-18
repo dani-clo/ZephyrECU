@@ -1,5 +1,5 @@
 # Python 3.12 / Linux amd64; Zephyr v4.5.0 tests and tools/requirements-codegen.txt.
-# Includes west and all transitive packages. Update deliberately; see docs/container-ci.md.
+# Includes west and all transitive packages. Update deliberately; see docs/testing/container-ci.md.
 anytree==2.13.0
 appdirs==1.4.4
 argparse-addons==0.12.0

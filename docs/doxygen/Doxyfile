@@ -1,5 +1,5 @@
 # Doxygen configuration for the ZephyrECU API reference.
-# Run from the repository root: doxygen docs/Doxyfile
+# Run from the repository root: doxygen docs/doxygen/Doxyfile
 # Output: docs/api/html/index.html (gitignored). Requires Doxygen >= 1.9.8.
 # The firmware build runs it automatically (target zephyrecu_docs); CI runs it
 # with WARN_AS_ERROR = FAIL_ON_WARNINGS.
@@ -30,16 +30,16 @@ SORT_MEMBER_DOCS       = NO
 # work notes (docs/phase-*) are intentionally excluded.
 INPUT                  = README.md \
                          docs/architecture.md \
-                         docs/can-if.md \
-                         docs/can-comm.md \
-                         docs/dbc-codegen.md \
-                         docs/diag-uds.md \
-                         docs/nvm.md \
-                         docs/task-manager.md \
-                         docs/testing.md \
-                         docs/container-ci.md \
-                         docs/hil-testing.md \
-                         docs/arduino-uno-q.md \
+                         docs/components/can-if.md \
+                         docs/components/can-comm.md \
+                         docs/components/dbc-codegen.md \
+                         docs/components/diag-uds.md \
+                         docs/components/nvm.md \
+                         docs/components/task-manager.md \
+                         docs/testing/overview.md \
+                         docs/testing/container-ci.md \
+                         docs/testing/hil-testing.md \
+                         docs/boards/arduino-uno-q.md \
                          components/can_if/include \
                          components/can_comm/include \
                          components/can_comm/generated \

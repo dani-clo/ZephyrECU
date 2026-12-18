@@ -27,9 +27,13 @@ if(ZEPHYRECU_DOCS)
       ${CMAKE_CURRENT_SOURCE_DIR}/components/*/include/*.h
       ${CMAKE_CURRENT_SOURCE_DIR}/components/can_comm/generated/*.h
       ${CMAKE_CURRENT_SOURCE_DIR}/app/include/*.h
-      ${CMAKE_CURRENT_SOURCE_DIR}/docs/*.md
       ${CMAKE_CURRENT_SOURCE_DIR}/docs/doxygen/*
     )
+    file(GLOB_RECURSE zephyrecu_doc_pages CONFIGURE_DEPENDS
+      ${CMAKE_CURRENT_SOURCE_DIR}/docs/*.md
+    )
+    list(FILTER zephyrecu_doc_pages EXCLUDE REGEX "/docs/api/")
+    list(APPEND zephyrecu_doc_inputs ${zephyrecu_doc_pages})
     if(DOXYGEN_DOT_FOUND)
       set(zephyrecu_have_dot YES)
     else()
@@ -39,7 +43,7 @@ if(ZEPHYRECU_DOCS)
     # Rewritten only when its content changes, so reconfiguring alone does not
     # rerun Doxygen.
     file(WRITE ${zephyrecu_doxyfile}.tmp
-      "@INCLUDE = ${CMAKE_CURRENT_SOURCE_DIR}/docs/Doxyfile\n"
+      "@INCLUDE = ${CMAKE_CURRENT_SOURCE_DIR}/docs/doxygen/Doxyfile\n"
       "HAVE_DOT = ${zephyrecu_have_dot}\n"
     )
     configure_file(${zephyrecu_doxyfile}.tmp ${zephyrecu_doxyfile} COPYONLY)
@@ -50,7 +54,6 @@ if(ZEPHYRECU_DOCS)
       WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR}
       DEPENDS ${zephyrecu_doc_inputs}
               ${CMAKE_CURRENT_SOURCE_DIR}/README.md
-              ${CMAKE_CURRENT_SOURCE_DIR}/docs/Doxyfile
               ${zephyrecu_doxyfile}
       COMMENT "Generating Doxygen API documentation in docs/api/html"
       VERBATIM

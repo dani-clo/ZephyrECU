@@ -55,7 +55,7 @@ or codec mismatch fails the job; its log is uploaded even on failure.
 
 The `dbc_only/minimal_dbc_only` and `dbc_only/attributes_override` examples are
 accepted without YAML and round-tripped through compiled C. See
-[CAN configuration](../../../docs/can-comm.md#dbc-only-configuration-and-yaml-overrides)
+[DBC code generation](../../../docs/components/dbc-codegen.md)
 for defaults and supported attributes. `test_optional_policy.py` covers partial
 overrides, attribute defaults/enums, node selection, malformed/unknown policy
 keys, timing conflicts, CLI read-only checks and unchanged demo output.

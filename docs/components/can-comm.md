@@ -15,7 +15,7 @@ DBC. It sits on top of [`can_if`](can-if.md) and below the application SWCs:
 
 CAN filters, driver callbacks, controller start and raw sends remain in `can_if`.
 `diag_uds` uses the same controller independently. See
-[Architecture](architecture.md) for the system view. Every return code is listed
+[Architecture](../architecture.md) for the system view. Every return code is listed
 in the API reference (`can_comm.h`, Doxygen group *CAN communication*).
 
 Two headers form the public API:

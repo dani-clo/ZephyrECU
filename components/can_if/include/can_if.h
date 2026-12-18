@@ -21,7 +21,7 @@
  * for every route -> can_if_start(). Registration is frozen on start; there is
  * no stop, restart or unregister API.
  *
- * @see @ref md_docs_2can-if "CAN interface contract"
+ * @see @ref md_docs_2components_2can-if "CAN interface contract"
  * @{
  */
 

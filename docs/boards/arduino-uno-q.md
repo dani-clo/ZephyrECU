@@ -28,10 +28,10 @@ partition offsets. A mass erase can destroy configuration; use an application-on
 programming flow and verify tool behavior on the target. Persistence across an
 MCU reset is verified by the hardware-in-the-loop tests; power-cycle persistence
 and flash-write effects on CAN/UDS timing remain unverified. See the
-[NVM contract](nvm.md) for details.
+[NVM contract](../components/nvm.md) for details.
 
 To verify a flashed board over CAN with an external adapter, run
 `python tools/hil_test.py --console /dev/ttyUSB0 --flash`;
-see [hardware-in-the-loop tests](hil-testing.md).
+see [hardware-in-the-loop tests](../testing/hil-testing.md).
 
-[Back to the README](../README.md).
+[Back to the README](../../README.md).

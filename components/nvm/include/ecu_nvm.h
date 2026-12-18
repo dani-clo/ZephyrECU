@@ -25,7 +25,7 @@
  *
  * Enabled with `CONFIG_ECU_NVM` (default on native_sim and Arduino UNO Q).
  *
- * @see @ref md_docs_2nvm "Persistent data"
+ * @see @ref md_docs_2components_2nvm "Persistent data"
  * @{
  */
 

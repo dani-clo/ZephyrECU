@@ -22,7 +22,7 @@
  * register handlers -> can_if_start() -> diag_uds_start(). Registration is
  * frozen on start; handler contexts must live for the application lifetime.
  *
- * @see @ref md_docs_2diag-uds "UDS diagnostics"
+ * @see @ref md_docs_2components_2diag-uds "UDS diagnostics"
  * @{
  */
 

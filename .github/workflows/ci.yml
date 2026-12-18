@@ -55,7 +55,7 @@ jobs:
           doxygen --version
 
       - name: Generate API documentation (warnings are errors)
-        run: printf '@INCLUDE = docs/Doxyfile\nWARN_AS_ERROR = FAIL_ON_WARNINGS\n' | doxygen -
+        run: printf '@INCLUDE = docs/doxygen/Doxyfile\nWARN_AS_ERROR = FAIL_ON_WARNINGS\n' | doxygen -
 
       - name: Upload API documentation
         uses: actions/upload-artifact@v4
