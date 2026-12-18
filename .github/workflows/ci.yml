@@ -47,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        board: [s32k148_evb, arduino_uno_q]
+        board: [s32k148_evb, arduino_uno_q, arduino_ventuno_q]
 
     defaults:
       run:

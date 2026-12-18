@@ -64,17 +64,24 @@ For a new HAL family, add its module (for example, `hal_stm32`) to
 `projects[name=zephyr].import.name-allowlist` in [`west.yml`](west.yml), then run
 `west update` from the workspace root before building.
 
-NVM is enabled by default on UNO Q and native_sim. S32K148 currently lacks
-the required flash driver in the pinned HAL and builds with persistence disabled;
+NVM is enabled by default on every board whose devicetree defines the `ecu-nvm`
+alias to an exclusive flash partition: UNO Q, VENTUNO Q and native_sim, through
+their overlays in `boards/`. S32K148 defines no such alias, since the pinned HAL
+lacks its flash driver, so it builds with persistence disabled;
 see the [NVM contract](docs/nvm.md) for partition bounds and validation limits.
 
 The reference target is NXP S32K148 EVB (`s32k148_evb`). Build for it or
-Arduino UNO Q with:
+the Arduino UNO Q / VENTUNO Q with:
 
 ```sh
 west build -p always -b arduino_uno_q
+west build -p always -b arduino_ventuno_q
 west build -p always -b s32k148_evb
 ```
+
+Boards missing from the pinned Zephyr revision live out of tree under
+`boards/<vendor>/<board>`; [`zephyr/module.yml`](zephyr/module.yml) registers this
+repository as a board root, so `west build` and `west boards` find them.
 
 The board overlay is selected automatically. Firmware outputs are in
 `build/zephyr/`. Flash a board using west with:
@@ -83,8 +90,9 @@ The board overlay is selected automatically. Firmware outputs are in
 west flash
 ```
 
-See the [UNO Q guide](docs/arduino-uno-q.md) for flashing and
-console setup for this specific board without a west runner and using adb instead.
+See the [UNO Q guide](docs/arduino-uno-q.md) and the
+[VENTUNO Q guide](docs/arduino-ventuno-q.md) for flashing and console setup on
+these boards without a west runner, using adb instead.
 
 ## Docker and testing
 

@@ -1,0 +1,15 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* FDCAN1 (PD0 RX / PD1 TX) is wired to the on-board TJA1051 transceiver, which
+ * the board enables through its can-transceiver-gpio phy; no hog is needed.
+ */
+&fdcan1 {
+	bitrate = <500000>;
+};
+
+/* Reuse the board's existing storage area exclusively for ECU persistent data.
+ * Existing boot/image partition offsets and sizes are unchanged.
+ */
+/ {
+	aliases { ecu-nvm = &storage_partition; };
+};

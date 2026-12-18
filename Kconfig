@@ -2,10 +2,11 @@ mainmenu "ZephyrECU"
 
 source "Kconfig.zephyr"
 
-# Enable persistence only where the application has a configured Zephyr flash
-# device/partition. Other boards must opt in and provide an ecu-nvm alias.
+# Persistence is on by default on every board whose devicetree provides the
+# ecu-nvm alias to an exclusive flash partition (see the board overlays); boards
+# without it build without persistence. Set CONFIG_ECU_NVM=n to opt out anyway.
 config ECU_NVM
-	default y if BOARD_NATIVE_SIM || BOARD_ARDUINO_UNO_Q
+	default y if $(dt_alias_enabled,ecu-nvm)
 
 if ECU_NVM
 config APP_LED_PERSIST_STACK_SIZE

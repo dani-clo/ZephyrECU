@@ -260,18 +260,19 @@ occurs. Physical bus-off and electrical behavior require hardware testing; see
 
 The `windows-build` job in `.github/workflows/ci.yml` cross-compiles the
 application on `windows-2022` for two boards in independent matrix jobs:
-`s32k148_evb` (NXP, the reference target) and `arduino_uno_q`.
+`s32k148_evb` (NXP, the reference target), `arduino_uno_q` and the out-of-tree
+`arduino_ventuno_q`.
 Both use Python 3.12, Ninja and the ARM GNU toolchain from the Zephyr SDK. The SDK version comes from the pinned
 Zephyr checkout's `SDK_VERSION`. Git long-path support is enabled before checkout,
 and the SDK uses a short installation path (`C:/zephyr-sdk`).
 
 The job validates the west manifest and checks committed DBC output before
-building. Each board has its own artifact (`windows-s32k148_evb` or
+building. Each board has its own artifact (`windows-<board>`, e.g.
 `windows-arduino_uno_q`) containing the firmware
 (`zephyr.elf`, `zephyr.bin`, `zephyr.hex`), generated configuration/devicetree and
 available build logs, including on failure. It checks compilation on Windows;
 flashing and hardware behavior require a connected board.
-Matrix fail-fast is disabled so a failure on one board does not cancel the other.
+Matrix fail-fast is disabled so a failure on one board does not cancel the others.
 
 `native_sim`, SocketCAN/vcan and kernel ISO-TP tests run in the Linux job.
 The codec oracle test also remains there: it currently invokes host GCC to build

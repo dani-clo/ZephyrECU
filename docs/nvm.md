@@ -138,9 +138,10 @@ geometry fails with `-ENODEV`. Missing alias/driver fails at build or init.
 
 | Board | Exclusive partition (offset within flash) | Geometry | Application support |
 | --- | --- | --- | --- |
-| Arduino UNO Q | Existing `storage_partition`, `0xE0000..0x100000`, 128 KiB | 16 × 8192-byte sectors; 16-byte programming | NVM enabled by application default |
+| Arduino UNO Q | Existing `storage_partition`, `0xE0000..0x100000`, 128 KiB | 16 × 8192-byte sectors; 16-byte programming | NVM enabled (alias present) |
+| Arduino VENTUNO Q | Existing `storage_partition`, `0x1F0000..0x200000`, 64 KiB | 8 × 8192-byte sectors | NVM enabled (alias present) |
 | native_sim | Existing `storage_partition`, `0xFC000..0x100000`, 16 KiB | 4 × 4096-byte sectors; 1-byte programming | NVM enabled; simulated persistence |
-| S32K148 EVB | None allocated or modified | DT describes 4096-byte erase / 8-byte program, but driver unavailable | NVM disabled; startup explicitly warns |
+| S32K148 EVB | None allocated or modified | DT describes 4096-byte erase / 8-byte program, but driver unavailable | No alias, so NVM disabled; startup explicitly warns |
 
 UNO Q's upstream node is `partition@e0000` (named `partition@f0000` before
 Zephyr v4.5.0, with the same `0xE0000` reg value). The alias reuses that existing
@@ -158,7 +159,9 @@ Fixed partitions alone do not constrain the Zephyr linker. The existing UNO Q
 application uses direct boot at `0x08000000`, without
 `CONFIG_USE_DT_CODE_PARTITION` or MCUboot. `boards/arduino_uno_q.conf` now bounds
 `CONFIG_FLASH_LOAD_SIZE` to `0xE0000`, preserving that image origin and preventing
-a growing linked image from entering NVM. This does **not** install/enable a
+a growing linked image from entering NVM. VENTUNO Q does the same with
+`boards/arduino_ventuno_q.conf` (`0x1F0000`); its legacy `fixed-partitions`
+map comes from the out-of-tree board definition. This does **not** install/enable a
 bootloader or relocate the application into the declared MCUboot image slot.
 For a future MCUboot build, select/use its code partition and appropriate boot
 configuration separately. An XIP build on the same internal flash must provide
@@ -170,11 +173,15 @@ that enabled it and reserved a nonoverlapping test partition failed in Zephyr's
 `drivers/flash/soc_flash_mcux.c`: the pinned S32 HAL does not provide `fsl_flash.h`.
 No probe overlay was installed in the project. The normal board still builds
 with NVM disabled and reports unavailable persistence. Explicitly selecting
-`CONFIG_ECU_NVM=y` on S32K1 fails early with a clear CMake error. Implementing a
+`CONFIG_ECU_NVM=y` on S32K1 fails at configuration time: Kconfig aborts because
+`FLASH_MAP` needs an enabled flash driver, before the component's CMake check
+(which names the missing `fsl_flash.h`) is reached. Implementing a
 new low-level driver or modifying HAL dependencies is outside this phase.
 
-Other boards must opt in, supply the exclusive partition/alias, reserve it in the
-linker and provide a supported Zephyr flash device. Sharing this area with
+`CONFIG_ECU_NVM` defaults to `y` exactly when the devicetree enables the
+`ecu-nvm` alias, so defining the alias in a board overlay is how a board opts in;
+it must also reserve the partition in the linker (`CONFIG_FLASH_LOAD_SIZE`) and
+provide a supported Zephyr flash device. `CONFIG_ECU_NVM=n` opts out regardless. Sharing this area with
 settings/filesystems/bootloader data is unsupported.
 
 ## LED SWC example and persistence ownership

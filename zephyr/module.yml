@@ -1,0 +1,6 @@
+# Makes this repository a Zephyr board root, so out-of-tree boards under
+# boards/<vendor>/<board> are found by `west build` and `west boards`.
+name: zephyrecu
+build:
+  settings:
+    board_root: .
