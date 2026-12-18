@@ -51,6 +51,8 @@ BOARDS = {
         "reset": "adb shell '" + _UNO_Q_OPENOCD + " -c \"init; reset run; exit\"'",
     },
 }
+# VENTUNO Q ships the same on-board OpenOCD layout (gpiod SWD, STM32H5 target).
+BOARDS["arduino_ventuno_q"] = BOARDS["arduino_uno_q"]
 DEFAULT_FLASH = "west flash -d {build_dir}"
 
 TESTS = ("boot", "periodic", "uds", "led", "event", "nvm_write", "nvm_persistence")

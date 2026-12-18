@@ -48,7 +48,7 @@ preset for flashing and resetting:
 
 | Board | Flash | Reset |
 | --- | --- | --- |
-| `arduino_uno_q` | ADB + on-board OpenOCD, application only (no mass erase) | OpenOCD `reset run` via ADB |
+| `arduino_uno_q`, `arduino_ventuno_q` | ADB + on-board OpenOCD, application only (no mass erase) | OpenOCD `reset run` via ADB |
 | others | `west flash -d <build-dir>` | none: pass `--reset-cmd` or `--manual-reset` |
 
 `--flash-cmd` and `--reset-cmd` override a preset; flash commands may use
